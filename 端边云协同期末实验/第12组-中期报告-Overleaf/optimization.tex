@@ -1,0 +1,40 @@
+\subsection{数据布局与算子实现}
+温度和湿度从 CSV 解析后分别存入两个连续的 FP64 数组。统计热循环可顺序读取单个指标的数据。每个分片先归约极值并计算均值，再累加元素与分片均值之差的平方。各分片以固定次序合并，计算总体标准差。两趟算法避免直接以 \(\operatorname{E}[x^2]-\operatorname{E}[x]^2\) 求方差时出现的相近大数相减。
+
+ARM NEON 路径在一个 128 位向量中同时处理两个 FP64 元素。循环使用向量载入、最小值、最大值、加法和乘法操作，循环结束后横向合并两个通道。分片元素数为奇数时，最后一个元素在标量尾部处理。单线程和多线程均可调用同一统计内核。
+
+\subsection{板卡定向编译与对照}
+板端 CPU 为 Cortex-A55，系统 GCC 7.5 的专用目标采用 \texttt{-march=armv8-a+simd} 与 \texttt{-mtune=cortex-a53}，并通过 \texttt{-flto} 启用链接时优化。板端反汇编可见 \texttt{fmin}、\texttt{fmax}、\texttt{fmul} 的双通道指令及 \texttt{faddp} 横向归约。对照程序禁用编译器自动向量化与隐式浮点乘加融合，使显式 NEON 路径和标量路径可在同一可执行文件、同一精度下比较。运行环境为 Atlas 200 DK 的 ARM CPU。
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}L{41mm}Y@{}}
+\toprule
+运行路径 & 比较内容 \\
+\midrule
+标量单线程、NEON 单线程 & 单核向量化的影响 \\
+标量单线程、标量多线程 & 增加 CPU 线程的影响 \\
+NEON 单线程、NEON 多线程 & 向量计算后的多核扩展性 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\noindent\texttt{make benchmark-atlas} 构建优化程序。各路径用同一输入与相同分片，以基线耗时除以相应路径耗时得到加速比。小规模工作量可能主要受线程启动与归并开销影响，大规模时还需观察内存读写和多核资源竞争。
+
+
+\subsection{板上实测}
+以下为 Atlas 上每种模式的 5 次运行中位数，计时包含线程创建、等待与合并。优化版执行时逐项核对各路径的统计量。
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\toprule
+记录条数 & 标量单线程 & 标量四线程 & NEON 单线程 & NEON 四线程 \\
+\midrule
+1,000     & 0.030 & 0.186 & 0.016 & 0.172 \\
+10,000    & 0.279 & 0.384 & 0.144 & 0.243 \\
+100,000   & 2.823 & 1.687 & 1.409 & 0.958 \\
+1,000,000 & 28.359 & 8.514 & 19.629 & 7.307 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\noindent{\small 表中耗时单位为 ms。}
+1,000 条时单线程 NEON 最快，四线程的启动开销较明显。100,000 条时，单线程 NEON 相对标量单线程约快 2.00 倍。1,000,000 条时，NEON 四线程约为标量单线程的 3.88 倍。
+

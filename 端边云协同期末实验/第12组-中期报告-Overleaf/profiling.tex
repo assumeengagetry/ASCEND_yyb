@@ -1,0 +1,17 @@
+\subsection{AscendCL 调用时间线}
+板端程序用单调时钟记录输入写入、同步推理与输出读取的起止，再将实测区间转换为 Chrome Trace Event JSON。图中展示预热完成后的六批，每批 256 个窗口。宽度表示应用对各阶段观测到的耗时。
+
+\begin{center}
+\includegraphics[width=\linewidth]{images/perfetto-npu.jpg}
+\captionof{figure}{Perfetto 中的六批 AscendCL 同步推理}
+\end{center}
+
+\subsection{AI Core 算子剖析}
+另用板端 CANN \texttt{msprof} 采集一次设备侧时间线。AI Core 执行两次 Cast、两次 TransData 和一次名为 \texttt{temporal\_features} 的 Conv2D。单批任务所报时长合计约 242.40\,\(\mu\mathrm{s}\)，其中 Conv2D 为 57.87\,\(\mu\mathrm{s}\)，Cast 与 TransData 合计为 184.53\,\(\mu\mathrm{s}\)。在这批短卷积中，数据类型及布局转换占已记录设备任务时长的约 76\%。各设备任务的执行区间有重叠。图中保留实际起止时间，按算子类型分轨展示。
+
+\begin{center}
+\includegraphics[width=\linewidth]{images/perfetto-aicore.jpg}
+\captionof{figure}{CANN 采集的 AI Core 算子时间线}
+\end{center}
+
+\input{cpu-trace.tex}

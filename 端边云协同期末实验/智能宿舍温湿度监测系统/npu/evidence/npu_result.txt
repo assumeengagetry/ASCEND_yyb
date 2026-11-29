@@ -1,0 +1,12 @@
+run_mode,ACL_DEVICE
+median_us,ACL init,1,336991.535000
+median_us,Load OM model,1,19009.293000
+median_us,Allocate tensor buffers,1,443.499000
+median_us,Read prepared input and reference,1,876.007000
+median_us,Input buffer fill (RC),30,13.047000
+median_us,Output buffer read (RC),30,64.272000
+median_us,NPU inference (aclmdlExecute),30,982.702000
+median_us,Check output against CPU reference,1,430.112000
+compared_values,24576
+max_abs_error,0.000547
+rmse,0.000022

@@ -1,0 +1,199 @@
+% !TeX program = xelatex
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[margin=23mm,top=22mm,bottom=23mm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[unicode,hidelinks]{hyperref}
+
+\definecolor{ink}{HTML}{20313F}
+\definecolor{accent}{HTML}{145C66}
+\definecolor{muted}{HTML}{45606A}
+\definecolor{panel}{HTML}{EFF5F5}
+\hypersetup{
+  pdftitle={基于 Atlas 200 DK 的智能宿舍温湿度监测系统},
+  pdfauthor={第 12 组}
+}
+\ctexset{
+  section={format=\Large\bfseries\sffamily\color{ink},beforeskip=0.75\baselineskip,afterskip=0.36\baselineskip},
+  subsection={format=\large\bfseries\sffamily\color{accent},beforeskip=0.60\baselineskip,afterskip=0.25\baselineskip}
+}
+\setlength{\parskip}{0.22em}
+\setlength{\parindent}{2em}
+\setlength{\tabcolsep}{6pt}
+\setlength{\emergencystretch}{1em}
+\renewcommand{\arraystretch}{1.28}
+\captionsetup{font=small,labelfont=bf,labelsep=quad,skip=5pt,hypcap=false}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\degreeC}{\ensuremath{{}^{\circ}\mathrm{C}}}
+\newcommand{\sourceitem}[2]{\par\noindent\hangindent=2em\hangafter=1\textbf{[#1]}\enspace #2\par}
+
+\begin{document}
+\pagestyle{plain}
+
+\begin{titlepage}
+  \centering
+  \vspace*{10mm}
+  \includegraphics[width=74mm]{images/scu-wordmark.png}\par
+  \vspace{10mm}
+  {\zihao{1}\bfseries 本科生课程论文\par}
+  \vspace{3mm}
+  {\zihao{3}\bfseries 期末项目中期报告\par}
+  \vspace{9mm}
+  \includegraphics[width=33mm]{images/scu-emblem.png}\par
+  \vspace{12mm}
+  {\zihao{2}\bfseries 基于 Atlas 200 DK 的\\[2mm]智能宿舍温湿度监测系统\par}
+  \vspace{14mm}
+  \begin{tabular}{>{\bfseries}l @{\hspace{8mm}} l}
+    课程名称 & 智能边缘计算 \\
+    任课教师 & 杨彦兵、宁黎苗 \\
+    学院 & 计算机学院 \\
+    专业 & 计算机科学与技术 \\
+    小组 & 第 12 组 \\
+    小组成员 & 许盛凯、黄李民坤、钟宏博、张凯瑞
+  \end{tabular}
+  \vfill
+\end{titlepage}
+
+\pagenumbering{arabic}\setcounter{page}{2}
+\section*{摘要}
+本项目通过 DHT11 和 Atlas 200 DK 周期采集宿舍温湿度，板端保存历史记录与待发队列，经 MQTT over TLS 将数据发送至华为云 IoTDA。连续采集日志经时间戳去重后得到 12,083 条有效记录，支持历史趋势分析。Atlas 实物设备已在线，IoTDA 显示收到温度与相对湿度属性。Ascend 310 执行局部温湿度的批量滑动卷积。实板同步执行 256 个窗口的中位耗时为 0.983 ms，ARM NEON 用于历史数据全局归约。100 万条记录下，四线程 NEON 的中位耗时为 7.31 ms，标量单线程为 28.36 ms。
+
+\noindent\textbf{关键词}\quad Atlas 200 DK\quad DHT11\quad IoTDA\quad Ascend 310\quad ARM NEON\quad 多线程统计
+
+\section{项目背景与系统架构}
+人工点测只能保留零散的读数。本系统持续记录温湿度，从华为云查看设备在线状态和最新属性，并以板端 CSV 保存完整的有效采样记录。网络中断期间仍保存采样，连接恢复后按顺序补传。板端处理包含两条路径。Ascend 310 处理局部温湿度趋势，ARM CPU 进行全局统计并与华为云交换数据。
+
+\subsection{硬件拓扑与数据流}
+\input{topology.tex}
+
+\subsection{感知与边缘采集}
+DHT11 的电源、地与数据端分别连接 Atlas 40Pin 的第 1、6、7 针，数据端为 GPIO0，对应 Linux sysfs 编号 504。板端运行 Ubuntu 18.04.4 LTS（aarch64，Linux 4.19.90+）。C 程序利用单总线脉冲宽度区分二进制位，读取完整的 40 位帧并校验。Python 3.6 调度器每 12 秒触发采集，读数有效时写入 SQLite 并追加 CSV，采样时间按 UTC 保存。
+
+\clearpage
+\section{系统技术实现}
+\subsection{云端接入与本地留存}
+板端使用注册设备密钥，通过标准 MQTT TLS 端口 8883 连接华为云。IoTDA 实例位于华北-北京四，使用标准版 S0 免费单元。设备为 \texttt{atlas200dk-a1}，模型服务为 \texttt{DormEnvironment}，两项属性均为只读小数。12 秒周期对应单设备连续运行时约 7,200 次常规上报，低于 S0 的日消息额度。
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}L{35mm}L{62mm}Y@{}}
+\toprule
+接口 & 输入或字段 & 功能 \\
+\midrule
+GPIO 采集 & GPIO504 单总线信号 & 解码温湿度并校验帧 \\
+板端历史 CSV & \texttt{timestamp}, \texttt{temperature\_c}, \texttt{humidity\_pct} & 保存有效样本，供趋势与统计程序读取 \\
+IoTDA 属性上报 & \texttt{event\_time}, \texttt{temperature\_c}, \texttt{humidity\_pct} & 通过 QoS 1 发送属性，记录 MQTT 发布确认 \\
+IoTDA 设备详情 & 已注册的设备标识 & 查看在线状态与最新温湿度快照 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+采样与网络发送独立执行。SQLite 保存未确认记录，上传线程收到 MQTT \texttt{PUBACK} 后更新对应记录。进程重启时可从 SQLite 重建 CSV。阶段性部署记录中，板端累计保存 151 条采样，记录到 19 次 MQTT 发布确认。IoTDA 显示设备在线，控制台已显示设备在线与所收到的温湿度，其中一组实时快照为 \(26.7\,\degreeC\)、\(36\,\%\mathrm{RH}\)。
+
+\begin{center}
+\setlength{\fboxsep}{1pt}
+\begin{minipage}[c]{0.42\linewidth}
+\centering
+\fcolorbox{accent!25}{white}{\includegraphics[width=0.96\linewidth]{images/iotda-device.jpg}}\par\vspace{2mm}
+\fcolorbox{accent!25}{white}{\includegraphics[width=0.96\linewidth]{images/iotda-readings.jpg}}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.56\linewidth}
+\centering
+\fcolorbox{accent!25}{white}{\includegraphics[width=0.97\linewidth]{images/iotda-model.jpg}}
+\end{minipage}
+\captionof{figure}{IoTDA 实物设备在线状态 温湿度快照和物模型}
+\end{center}
+
+\subsection{数据采集口径}
+系统联调包括局域网连续采集和华为云接入。长时运行通过板端发布日志与局域网接收端记录观察数据完整性。板端日志按采样时间去重后有 12,083 条记录，局域网接收端单独记录了 11,758 条数据。两份记录存于不同位置，未逐条对账，现有计数不足以计算端到端丢包率。华为云属性快照和 MQTT 发布确认用于记录在线接入状态。
+
+\clearpage
+\section{连续采集结果}
+\begin{center}
+\includegraphics[width=\linewidth,height=105mm,keepaspectratio]{images/history.pdf}
+\captionof{figure}{连续采集期间的温湿度趋势}
+\end{center}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\toprule
+指标 & 最小值 & 最大值 & 均值 & 总体标准差 \\
+\midrule
+温度（\degreeC） & 26.0 & 28.0 & 27.37 & 0.86 \\
+相对湿度（\%RH） & 22.0 & 57.0 & 23.85 & 1.57 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+横轴以首条记录为起点，观测跨度约 9.65 小时。温度只有 26、27 和 28 三档，图中用色深表示每档在 15 分钟窗口中的占比。湿度按相同窗口显示中位数与 P10--P90 区间，并在独立高值轨道保留 10 条超过 30\%RH 的记录，最高为 57\%RH。底部给出每个窗口的有效样本数，灰色对应空窗口。板端发布记录的相邻间隔中位数为 2.0 秒，最长间隔为 25 分 40 秒。华为云部署阶段采用 12 秒采样周期。
+
+\subsection{处理规模与对照方法}
+采用 1,000、10,000、100,000 和 1,000,000 条记录作为对照。超过历史样本数的规模循环复用已有读数，用于增加计算工作量。在计时前完成 CSV 加载和输入扩展，各模式共享同一批输入和同一分片方式，单线程依次处理分片，多线程并发处理后归并。每种模式安排 5 次测量，以中位数计算加速比。
+
+\clearpage
+\section{Ascend 310 温湿度趋势计算}
+\input{npu-design.tex}
+\input{npu-results.tex}
+
+\clearpage
+\section{Atlas ARM 历史统计优化}
+\input{optimization.tex}
+
+\clearpage
+\section{板端执行时间线与 CPU 剖析}
+\input{profiling.tex}
+
+\clearpage
+\section{项目计划与验收}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}L{28mm}Y L{32mm} L{21mm}@{}}
+\toprule
+阶段 & 交付成果 & 负责人 & 状态 \\
+\midrule
+中期阶段 & 采集、IoTDA 属性与中期报告 & 第 12 组 & 已完成 \\
+计算实现 & NPU 卷积、ARM 归约与实测时间线 & 钟宏博、许盛凯 & 已实现 \\
+后续第一周 & 连续运行记录、重复计时与验收数据 & 钟宏博、黄李民坤 & 待实测 \\
+后续第二周 & 最终报告、硬件与云端演示 & 张凯瑞、全组 & 待完成 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{小组分工与成果展示}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}L{24mm}L{44mm}Y@{}}
+\toprule
+成员 & 负责模块 & 任务 \\
+\midrule
+许盛凯 & 系统集成、Atlas 部署 & 安装 Atlas 服务并联调 DHT11。\\
+黄李民坤 & 云端设备接入 & 配置 IoTDA 物模型、注册设备并记录属性。\\
+钟宏博 & 统计程序与底层优化 & 实现 NPU 滑动卷积与 ARM NEON 归约。\\
+张凯瑞 & 数据整理与展示 & 整理历史图表、报告和验收演示。\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{预计成果与指标}
+展示 DHT11 接线、IoTDA 实时属性和 Ascend 310 推理。验收核对采样周期、断线补传、推理误差和 CPU 对照耗时。
+
+\subsection{风险与应对}
+DHT11 丢边沿时检查接线与 GPIO 时序。网络中断时保留待发队列。计时使用同一输入、固定线程数和多轮中位数。
+
+\section*{参考资料与图片来源}
+\begingroup\small
+\sourceitem{1}{课程《智能边缘计算》第五周传感器实验课件，华为《Atlas 200 DK 外围设备驱动接口操作指南》及《Atlas 200 DK 环境部署指南》。}
+\sourceitem{2}{项目连续采集板端发布日志、局域网接收端记录和华为云 IoTDA 控制台截图。}
+\sourceitem{3}{\href{https://support.huaweicloud.com/api-iothub/iot_06_v5_3010.html}{华为云 IoTDA 设备属性上报接口}与\href{https://support.huaweicloud.com/productdesc-iothub/iot_04_0014.html}{IoTDA 产品规格}。}
+\sourceitem{4}{\href{https://arm-software.github.io/acle/neon_intrinsics/advsimd.html}{Arm Advanced SIMD Intrinsics Reference}。}
+\sourceitem{5}{华为\href{https://www.hiascend.com/document/detail/zh/mindstudio/500/msug/msug_000256.html}{MindStudio System Profiler 时间线}及\href{https://www.hiascend.com/document/detail/zh/mindstudio/830/GUI_baseddevelopmenttool/msascendinsightug/Insight_userguide_0037.html}{MindStudio Insight 性能数据展示}。}
+\input{photo-credits.tex}
+\sourceitem{9}{华为\href{https://www.hiascend.com/document/detail/zh/canncommercial/5046/windowsversion/windowsug/aclcppdevg_000067.html}{AscendCL 模型执行说明}。}
+\sourceitem{10}{\href{https://perfetto.dev/docs/getting-started/other-formats}{Perfetto 外部跟踪格式文档}。}
+\endgroup
+
+\end{document}
+

@@ -1,0 +1,9 @@
+
+\subsection{ARM CPU 采样}
+在 Atlas 上以 100 万条输入运行三次统计对照，用 Linux \texttt{perf} 按 997 Hz 采集用户态调用栈。1,574 个采样点中，标量与 NEON 归约共占 94.9\%。其中标量 849 个，NEON 644 个。横轴使用相对时间，每个采样点保留其调用栈。
+
+\begin{center}
+\includegraphics[width=\linewidth]{images/perfetto-cpu.jpg}
+\captionof{figure}{Perfetto 中的 Atlas CPU 实测采样}
+\end{center}
+

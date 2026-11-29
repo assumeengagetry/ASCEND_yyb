@@ -1,0 +1,16 @@
+[Unit]
+Description=Atlas 200 DK dorm environment collector
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/dorm-environment/edge
+Environment=PYTHONPATH=/opt/dorm-environment/vendor
+EnvironmentFile=-/etc/dorm-environment/iotda.env
+ExecStartPre=/bin/sh -c 'if [ ! -d /sys/class/gpio/gpio504 ]; then echo 504 > /sys/class/gpio/export; fi'
+ExecStart=/usr/bin/python3 /opt/dorm-environment/edge/collector.py --reader /opt/dorm-environment/edge/dht_read --state-dir /var/lib/dorm-environment --interval 12
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

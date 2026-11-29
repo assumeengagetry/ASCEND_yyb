@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f1efe9">
+  <title>第 8 周温湿度采集记录</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <script src="dashboard.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <div class="identity"><span class="device-mark" aria-hidden="true"></span> Atlas 200 DK</div>
+      <p class="status" id="status" data-state="loading" role="status">正在加载历史 CSV</p>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="intro">
+      <h1>第 8 周温湿度采集记录</h1>
+      <a class="download" href="../data/week8-atlas-history.csv" download>下载历史 CSV <span aria-hidden="true">↓</span></a>
+    </section>
+    <section class="summary" aria-label="历史 CSV 末条读数">
+      <div class="reading temperature">
+        <h2>末次采样温度</h2>
+        <p><strong id="temperature">—</strong><span>°C</span></p>
+      </div>
+      <div class="reading humidity">
+        <h2>末次采样湿度</h2>
+        <p><strong id="humidity">—</strong><span>% RH</span></p>
+      </div>
+      <div class="reading time">
+        <h2>末次采样时间</h2>
+        <p><strong id="sample-time">—</strong></p>
+        <span class="date" id="sample-date">本地时间</span>
+      </div>
+    </section>
+    <section class="panel chart-panel" aria-labelledby="chart-title">
+      <header class="panel-heading">
+        <h2 id="chart-title">历史趋势</h2>
+        <div class="controls">
+          <button type="button" id="newer" disabled>更新一段</button>
+          <button type="button" id="older" disabled>更早一段</button>
+          <label class="control">
+            <span class="visually-hidden">每段记录数</span>
+            <select id="limit" disabled>
+              <option value="60">每段 60 条</option>
+              <option value="120" selected>每段 120 条</option>
+              <option value="500">每段 500 条</option>
+            </select>
+          </label>
+        </div>
+      </header>
+      <div class="plots">
+        <figure>
+          <figcaption class="legend temperature">温度（°C）</figcaption>
+          <canvas id="temperature-chart" aria-label="历史温度曲线" role="img"></canvas>
+        </figure>
+        <figure>
+          <figcaption class="legend humidity">湿度（% RH）</figcaption>
+          <canvas id="humidity-chart" aria-label="历史湿度曲线" role="img"></canvas>
+        </figure>
+      </div>
+    </section>
+    <section class="panel history" aria-labelledby="table-title">
+      <header class="panel-heading">
+        <h2 id="table-title">历史记录</h2>
+        <p class="table-note" id="table-note"></p>
+      </header>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="历史记录表格">
+        <table>
+          <thead>
+            <tr><th scope="col">采样时间</th><th scope="col">温度（°C）</th><th scope="col">湿度（% RH）</th></tr>
+          </thead>
+          <tbody id="history"><tr><td colspan="3">正在加载</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
