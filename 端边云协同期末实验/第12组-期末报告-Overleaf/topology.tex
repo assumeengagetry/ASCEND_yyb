@@ -1,0 +1,126 @@
+\begin{center}
+\begin{tikzpicture}[
+  x=1mm,y=1mm,
+  font=\small\sffamily,text=ink,
+  hardware/.style={rectangle,rounded corners=2mm,draw=accent!35,
+    fill=panel!70!white,line width=0.5pt,minimum height=30mm,inner sep=0pt},
+  software/.style={hardware,fill=white},
+  panel box/.style={rounded corners=2mm,draw=accent!28,fill=panel!75!white,line width=0.5pt},
+  process/.style={rectangle,rounded corners=1.3mm,draw=accent!28,fill=white,
+    line width=0.5pt,minimum height=13mm,inner sep=0pt},
+  photo/.style={inner sep=0pt},
+  title label/.style={font=\small\sffamily\bfseries,inner sep=0pt},
+  detail/.style={font=\footnotesize\sffamily,text=muted,align=center,inner sep=0pt},
+  link text/.style={font=\footnotesize\sffamily,text=muted,inner sep=0pt},
+  process title/.style={font=\footnotesize\sffamily\bfseries,anchor=west,inner sep=0pt},
+  process detail/.style={detail,anchor=west},
+  flow/.style={-{Stealth[length=2mm,width=1.5mm]},draw=accent,line width=0.85pt,
+    shorten <=0.65mm,shorten >=0.65mm},
+  both/.style={flow,{Stealth[length=1.7mm,width=1.25mm]}-{Stealth[length=1.7mm,width=1.25mm]}},
+  power line/.style={flow,draw=muted,densely dashed},
+  board reference/.style={draw=accent!48,line width=0.75pt},
+  icon/.style={draw=accent,line width=0.85pt,line cap=round,line join=round},
+  accent icon/.style={icon,draw=white}
+]
+% Hardware and remote-service nodes share aligned ports at y=63.
+\node[hardware,minimum width=26mm] (sensor) at (13.4,63) {};
+\node[hardware,minimum width=40mm] (atlas) at (69,63) {};
+\node[software,minimum width=22.5mm] (iotda) at (122.6,63) {};
+\node[software,minimum width=22.5mm] (browser) at (152.3,63) {};
+\node[photo] at (13.4,67.5) {\includegraphics[height=17.2mm,width=16mm,keepaspectratio]{images/dht11.jpg}};
+\node[title label] at (13.4,56.2) {DHT11 模块};
+\node[detail] at (13.4,51.6) {温湿度采集};
+\node[photo] at (69,67.5) {\includegraphics[width=24mm,height=17.2mm,keepaspectratio]{images/atlas.jpg}};
+\node[title label] at (69,56.2) {Atlas 200 DK};
+\node[detail] at (69,51.6) {读取、存储和上报};
+\node[title label] at (122.6,56.2) {华为云};
+\node[detail] at (122.6,51.6) {IoTDA 属性};
+\node[title label] at (152.3,56.2) {Web 浏览器};
+\node[detail] at (152.3,51.6) {远程查看};
+
+% Cloud and browser icons.
+\begin{scope}[shift={(122.6,68)}]
+  \fill[panel] (0,0) circle[radius=6mm];
+  \draw[icon] (-2.25,-1.45) .. controls (-4.12,-1.45) and (-4.3,1.27) .. (-2.47,1.51)
+    .. controls (-2.27,3.88) and (1.13,4.04) .. (1.88,1.72)
+    .. controls (4.18,2.08) and (4.15,-1.44) .. (2.04,-1.45) -- cycle;
+\end{scope}
+\begin{scope}[shift={(152.3,68)}]
+  \fill[panel] (0,0) circle[radius=6mm];
+  \draw[icon,rounded corners=0.55mm] (-3.45,-2.45) rectangle (3.45,2.5);
+  \draw[icon] (-3.4,0.96) -- (3.4,0.96);
+  \fill[accent] (-2.38,1.74) circle[radius=0.28mm];
+  \fill[accent] (-1.34,1.74) circle[radius=0.28mm];
+  \draw[icon] (-1.53,-0.84) -- (-0.35,-1.51) -- (1.58,-0.18);
+\end{scope}
+
+% Jumper and Ethernet photos identify their corresponding data links.
+\node[photo] at (37.7,71.8) {\includegraphics[width=10mm,height=8.1mm,keepaspectratio]{images/jumper.jpg}};
+\node[photo] at (100.4,71.8) {\includegraphics[height=10.5mm,trim=280bp 230bp 595bp 128bp,clip]{images/ethernet.jpg}};
+\draw[flow] (sensor.east) -- (atlas.west);
+\draw[flow] (atlas.east) -- (iotda.west);
+\draw[both] (iotda.east) -- (browser.west);
+\node[link text] at (37.7,59.2) {杜邦线};
+\node[link text] at (37.7,54.7) {GPIO504};
+\node[link text] at (100.4,59.2) {以太网线};
+\node[link text] at (100.4,54.7) {MQTTS};
+
+% The Atlas power input and its analysis link leave separate ports.
+\node[hardware,minimum width=24mm,minimum height=17mm] (supply) at (35.7,34.6) {};
+\node[photo] at (35.7,36.7) {\includegraphics[width=16mm,height=9mm,keepaspectratio]{images/power.jpg}};
+\node[detail] at (35.7,29) {电源适配器};
+\draw[power line] (supply.east) -- (60.3,34.6) -- (60.3,48);
+\node[link text] at (54.4,38.3) {12 V};
+\draw[board reference] (79.2,48) -- (79.2,23.7);
+
+% The grouped lower lane represents processing within the Atlas.
+\draw[panel box] (0.4,0.5) rectangle (163.6,23.7);
+\node[anchor=west,font=\footnotesize\sffamily\bfseries,inner sep=0pt] at (4,20.0)
+  {Atlas 200 DK 板内分析};
+\node[process,minimum width=32mm] (history) at (20.3,10.1) {};
+\node[process,minimum width=33mm] (arm) at (60.9,10.1) {};
+\node[process,minimum width=33mm,draw=accent,fill=accent] (npu) at (102,10.1) {};
+\node[process,minimum width=33mm] (result) at (143,10.1) {};
+\draw[both] (history.east) -- (arm.west);
+\draw[flow] (arm.east) -- (npu.west);
+\draw[flow] (npu.east) -- (result.west);
+
+\begin{scope}[shift={(11,10.1)}]
+  \draw[icon] (0,1.82) ellipse[x radius=2.15mm,y radius=0.9mm];
+  \draw[icon] (-2.15,1.82) -- (-2.15,-1.77)
+    arc[start angle=180,end angle=360,x radius=2.15mm,y radius=0.9mm] -- (2.15,1.82);
+  \draw[icon] (-2.15,0) arc[start angle=180,end angle=360,x radius=2.15mm,y radius=0.9mm];
+\end{scope}
+\begin{scope}[shift={(51,10.1)}]
+  \draw[icon,rounded corners=0.35mm] (-2,-2) rectangle (2,2);
+  \draw[icon] (-0.9,-2) -- (-0.9,-3) (0.9,-2) -- (0.9,-3)
+    (-0.9,2) -- (-0.9,3) (0.9,2) -- (0.9,3)
+    (-2,-0.9) -- (-3,-0.9) (-2,0.9) -- (-3,0.9)
+    (2,-0.9) -- (3,-0.9) (2,0.9) -- (3,0.9);
+  \draw[icon] (-0.8,-0.8) rectangle (0.8,0.8);
+\end{scope}
+\begin{scope}[shift={(92.2,10.1)}]
+  \draw[accent icon,rounded corners=0.35mm] (-2.05,-2.05) rectangle (2.05,2.05);
+  \draw[accent icon] (-0.9,-2.05) -- (-0.9,-3) (0.9,-2.05) -- (0.9,-3)
+    (-0.9,2.05) -- (-0.9,3) (0.9,2.05) -- (0.9,3)
+    (-2.05,-0.9) -- (-3,-0.9) (-2.05,0.9) -- (-3,0.9)
+    (2.05,-0.9) -- (3,-0.9) (2.05,0.9) -- (3,0.9);
+  \draw[accent icon] (-0.75,-0.75) -- (0.75,0.75) (-0.75,0.75) -- (0.75,-0.75);
+\end{scope}
+\begin{scope}[shift={(133.2,10.1)}]
+  \draw[icon] (-2.7,2.13) -- (-2.7,-2) -- (2.7,-2);
+  \draw[icon] (-1.97,-0.72) -- (-0.67,0.35) -- (0.28,-0.16) -- (2.62,1.82);
+\end{scope}
+\node[process title] at (15.7,12) {SQLite/CSV};
+\node[process detail] at (15.7,7.8) {历史数据};
+\node[process title] at (56.0,12) {ARM CPU};
+\node[process detail] at (56.0,7.8) {切分采样窗口};
+\node[process title,text=white] at (97.2,12) {Ascend 310};
+\node[process detail,text=white] at (97.2,7.8) {NPU 模型推理};
+\node[process title] at (138.1,12) {ARM CPU};
+\node[process detail] at (138.1,7.8) {汇总推理结果};
+\end{tikzpicture}
+\captionof{figure}{端边云硬件连接与 Ascend 310 推理数据流}
+\end{center}
+{\small\noindent 实线箭头表示数据流，虚线箭头表示供电。浏览器通过 IoTDA 查询温湿度属性。实物照片用于标识器件型号，具体来源见参考资料。}
+

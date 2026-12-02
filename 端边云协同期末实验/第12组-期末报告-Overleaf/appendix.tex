@@ -1,0 +1,30 @@
+\clearpage
+\section{项目总结}
+项目完成了宿舍温湿度从 GPIO 采集、板端留存到 IoTDA 展示的链路。历史看板能看到采样空档和短时高湿点。对同一段历史，ARM 统计回答“总体处在什么水平”，Ascend 310 的局部特征回答“某一点比附近读数偏离多少”。短时湿度案例给出了从原始读数到局部残差的具体对应关系。
+
+在板端，千条和万条记录适合单线程 NEON，十万条和百万条时四线程 NEON 耗时最低。NPU 适合已有历史窗口的批量计算，单次窗口分析还要等待足够的连续样本。对这张短卷积图，数据类型与布局转换占设备算子记录时长的约四分之三，进一步减少转换值得优先测量。
+
+现有历史覆盖一间宿舍约 9.65 小时，且中间有缺口。持续监测可延长到多个昼夜，并在网络切换前后核对本地采样编号、采样时间及云端记录。若要把局部残差进一步用于自动告警，还需同步记录通风等环境事件，以确定阈值并统计误报。
+\section*{附录\quad 核心实现与材料索引}
+\noindent\textbf{A.\quad 从时序滤波到卷积权重。} 以下代码摘自模型生成程序。核长为 9，两个通道间的无效连接使用全零权重。
+\begin{Verbatim}[fontsize=\small,frame=leftline,framesep=2mm]
+average = [0.0] * 2 + [1.0 / 5.0] * 5 + [0.0] * 2
+deviation = [-1.0 / 9.0] * KERNEL_WIDTH
+deviation[KERNEL_WIDTH // 2] += 1.0
+\end{Verbatim}
+\noindent\textbf{B.\quad 设备执行入口。} 模型与数据集准备完成后，C++ 程序同步调用 AscendCL。上层逐轮计量输入、执行和输出三个阶段。
+\begin{Verbatim}[fontsize=\small,frame=leftline,framesep=2mm]
+void execute() {
+    check(aclmdlExecute(modelId_, inputDataset_, outputDataset_),
+          "aclmdlExecute");
+}
+\end{Verbatim}
+\noindent\textbf{C.\quad 项目代码与原始记录。} \href{https://github.com/assumeengagetry/ASCEND_yyb/tree/27aaa3c}{项目仓库（含源码、历史 CSV、计时表与跟踪文件）}。其中 \texttt{edge/} 包含 GPIO 读取、上传与归约，\texttt{npu/} 包含 ONNX、OM、调用代码与数值对照；\texttt{evidence/} 中的 JSON 可导入 Perfetto，\texttt{cloud/} 为本地历史看板。
+\subsection*{课程资料、技术文档与实物图来源}
+\begingroup\small
+\sourceitem{1}{《智能边缘计算》传感器实验、云边协同实验课件；华为《Atlas 200 DK 外围设备驱动接口操作指南》与《Atlas 200 DK 环境部署指南》。}
+\sourceitem{2}{华为云\href{https://support.huaweicloud.com/api-iothub/iot_06_v5_3010.html}{《IoTDA 设备属性上报》}；华为\href{https://www.hiascend.com/document/detail/zh/canncommercial/5046/windowsversion/windowsug/aclcppdevg_000067.html}{《AscendCL 模型执行》}。}
+\sourceitem{3}{Arm \href{https://arm-software.github.io/acle/neon_intrinsics/advsimd.html}{Advanced SIMD Intrinsics Reference}；Perfetto \href{https://perfetto.dev/docs/getting-started/other-formats}{外部轨迹格式说明}。}
+\input{photo-credits.tex}
+\endgroup
+

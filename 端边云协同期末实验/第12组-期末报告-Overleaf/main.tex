@@ -1,0 +1,37 @@
+% !TeX program = xelatex
+\documentclass[UTF8,11pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[left=22mm,right=22mm,top=21mm,bottom=21mm,headheight=15pt]{geometry}
+\usepackage{graphicx,amsmath,booktabs,tabularx,array,caption,fancyhdr,xcolor,tikz,fvextra}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[unicode,hidelinks]{hyperref}
+\definecolor{ink}{HTML}{182F38}
+\definecolor{accent}{HTML}{145C66}
+\definecolor{muted}{HTML}{526772}
+\definecolor{panel}{HTML}{EFF5F5}
+\hypersetup{pdftitle={基于 Atlas 200 DK 的智能宿舍温湿度监测系统——期末项目报告},pdfauthor={智能边缘计算 第12组}}
+\ctexset{section={format=\Large\bfseries\sffamily\color{ink},beforeskip=0.75\baselineskip,afterskip=0.4\baselineskip},subsection={format=\large\bfseries\sffamily\color{accent},beforeskip=0.62\baselineskip,afterskip=0.3\baselineskip}}
+\setlength{\parskip}{0.30em}
+\setlength{\parindent}{2em}
+\setlength{\tabcolsep}{5pt}
+\setlength{\emergencystretch}{1.5em}
+\renewcommand{\arraystretch}{1.35}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\captionsetup{font=small,labelfont=bf,labelsep=quad,skip=4pt,hypcap=false}
+\newcommand{\sourceitem}[2]{\par\noindent\hangindent=2em\hangafter=1\textbf{[#1]}\enspace #2\par}
+\newcommand{\degreeC}{\ensuremath{{}^{\circ}\mathrm{C}}}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small\color{muted}智能边缘计算\quad 第12组}
+\fancyhead[R]{\small\color{muted}期末项目报告}
+\fancyfoot[C]{\small\thepage}\renewcommand{\headrulewidth}{0.3pt}
+% 学号可以填写在 PDF 的三个文本框里，也可直接写进下面的花括号后重新编译。
+\newcommand{\idHuang}{}
+\newcommand{\idZhong}{}
+\newcommand{\idZhang}{}
+\newcommand{\studentid}[2]{\TextField[name=#1,width=32mm,height=4.3mm,charsize=10pt,borderwidth=0.5,bordercolor={0.72 0.78 0.79},backgroundcolor={1 1 1},maxlen=20,value={#2}]{}}
+\begin{document}
+\begin{Form}
+\input{project.tex}
+\input{findings.tex}
+\input{appendix.tex}
+\end{Form}
+\end{document}

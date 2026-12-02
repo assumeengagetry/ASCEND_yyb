@@ -1,0 +1,55 @@
+\clearpage
+\section{成果展示}
+\subsection{宿舍读数的分布与缺口}
+历史 CSV 按实际采样时间排序，从首条到末条跨度为 9.65 h。相邻记录间隔的中位数为 2 s，其中 13 个间隔超过 30 s，最长为 25 分 40 秒。图中横轴使用相对时间，末行显示每 15 分钟的样本数，使采样稀疏区间与环境平稳区间可以区分。
+\begin{center}\includegraphics[width=\linewidth]{images/history.pdf}
+\captionof{figure}{板端 12,083 条实测记录按 15 分钟窗口汇总}\end{center}
+\noindent\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\toprule 指标 & 最小值 & 最大值 & 均值 & 总体标准差\\\midrule
+温度（\degreeC）&26&28&27.37&0.86\\
+相对湿度（\%RH）&22&57&23.85&1.57\\\bottomrule
+\end{tabularx}
+\par 温度集中在 26、27、28\,\degreeC{} 三档，分别有 3,083、1,433 和 7,567 条，其中 28\,\degreeC{} 占 62.63\%。相对湿度中位数为 23\,\%RH，仅 10 条记录超过 30\,\%RH。把这些点单列后，既能看到峰值，也能分辨大部分读数的窄幅变化。
+\par 局域网接收端另有 11,758 条记录。两端日志的记录位置不同，计算到达率还需要按样本逐条匹配。在展示时，本地历史看板读取板端 CSV，IoTDA 设备详情显示云端最近一次接收的属性。
+
+\clearpage
+\subsection{ARM 全局统计：并行从多大规模开始有益}
+温度和湿度分别存入连续的 FP64 数组。每个分片第一遍取极值并对相对首个读数的差值求和，第二遍累加相对分片均值的平方偏差。分片按固定顺序合并，得到全局均值与总体标准差。NEON 的 128 位寄存器每次处理两个 FP64 值，奇数长度的末项单独处理。
+
+Atlas 上的 GCC 7.5 以 Armv8-A SIMD 指令集构建，目标 CPU 为 Cortex-A55，调度参数选用该版本支持的 Cortex-A53。链接时优化开启，同时关闭自动向量化与隐式乘加融合，使显式 NEON 与标量路径可在同一程序内比较。CSV 读取及规模扩展在计时前完成，计时包括线程创建、等待和结果归并。
+\begin{center}
+\captionof{table}{四种 CPU 统计实现的实板耗时，单位 ms，每格为五轮中位数}
+\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}\toprule
+记录数 & 标量单线程 & 标量四线程 & NEON 单线程 & NEON 四线程\\\midrule
+1,000 & 0.030 & 0.186 & \textbf{0.016} & 0.172\\
+10,000 & 0.279 & 0.384 & \textbf{0.144} & 0.243\\
+100,000 & 2.823 & 1.687 & 1.409 & \textbf{0.958}\\
+1,000,000 & 28.359 & 8.514 & 19.629 & \textbf{7.307}\\\bottomrule
+\end{tabularx}
+\end{center}
+前两档直接取历史样本，后两档循环复用 12,083 条实测记录。1 万条时，四线程 NEON 的耗时仍高于单线程 NEON。到 10 万条时，四线程降至 0.958 ms，开始在所选规模中领先。100 万条时，标量单线程耗时除以 NEON 四线程耗时为 3.88；在同为四线程的条件下，显式 NEON 带来的加速为 \(8.514/7.307\approx1.17\) 倍。
+\begin{center}
+\includegraphics[width=\linewidth]{images/perfetto-cpu.jpg}
+\captionof{figure}{Atlas 用户态 CPU 调用栈采样在 Perfetto 中的显示}\end{center}
+在 100 万条输入的剖析运行中，以 997 Hz 采集到 1,574 个调用栈样本，其中标量归约 849 个、NEON 归约 644 个，合计占 94.9\%。这解释了把向量化工作集中在归约循环的选择。
+
+\clearpage
+\subsection{Ascend 310 推理时间、数值误差与转换成本}
+对历史采样以 16 点为步长切分窗口，相邻采样间隔超过 5 s 即重新分段。从 729 个候选窗口中均匀选取 256 个。单窗口计时使用同批输入中的首个窗口。各模型预热三轮后计时 30 轮。下表的“三阶段”由同一轮开始写入到输出读回的两个时间戳相减，P95 按 30 轮时长线性插值。
+\begin{center}
+\captionof{table}{板端预热后各批的耗时分布，单位 \(\mu\mathrm{s}\)}
+\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}\toprule
+每批窗口数 & 同步模型执行中位数 & 执行 P95 & 三阶段中位数 & 三阶段 P95\\\midrule
+1 & 752.812 & 805.421 & 755.260 & 808.018\\
+256 & 982.702 & 1,042.587 & 1,070.308 & 1,122.002\\\bottomrule
+\end{tabularx}
+\end{center}
+单窗口的响应时间更短。批量处理将同步执行成本摊到每个窗口，约为 \(982.702/256=3.84\,\mu\mathrm{s}\)，同为 NPU 执行时的窗口吞吐约为单窗口模式的 196 倍。初始化约 337 ms，首次加载模型约 19 ms，单独计量。批量模型的 24,576 个归一化输出相对 CPU 逐点参考的最大绝对误差为 0.000547，均方根误差为 0.000022。
+\begin{center}
+\includegraphics[width=\linewidth]{images/perfetto-npu.jpg}
+\captionof{figure}{六批连续调用。每批包含写入、阻塞式模型执行和读回}\end{center}
+\begin{center}
+\includegraphics[width=\linewidth]{images/perfetto-aicore.jpg}
+\captionof{figure}{独立一轮 msprof 采集的 AI Core 任务，按算子类型分轨}\end{center}
+设备侧一次卷积为 57.86\,\(\mu\mathrm{s}\)，两次 Cast 合计 82.71\,\(\mu\mathrm{s}\)，两次 TransData 合计 101.82\,\(\mu\mathrm{s}\)。后两类占五项任务时长之和的 76.13\%。任务有重叠，应用侧同步执行还包括调度和等待。后续优化可优先考察边界张量的类型和布局。
+

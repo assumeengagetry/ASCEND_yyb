@@ -1,0 +1,75 @@
+\thispagestyle{plain}
+\noindent\includegraphics[width=44mm]{images/scu-wordmark.png}\hfill{\small\color{muted}计算机学院\quad 计算机科学与技术}
+\vspace{8mm}
+
+{\noindent\sffamily\bfseries\color{accent}\large 智能边缘计算\quad 第12组期末项目报告\par}
+\vspace{2mm}
+{\noindent\bfseries\color{ink}\fontsize{24}{33}\selectfont 基于 Atlas 200 DK 的\\智能宿舍温湿度监测系统\par}
+\vspace{2mm}
+{\noindent\small 任课教师\quad 杨彦兵、宁黎苗\par}
+\vspace{3mm}
+\section*{组员及分工}
+\noindent\begin{tabular}{@{}L{23mm}L{38mm}L{93mm}@{}}
+\toprule 姓名 & 学号 & 主要分工\\\midrule
+许盛凯 & 2024141460445 & 系统集成、Atlas 板端部署与 DHT11 接线联调。\\
+黄李民坤 & \studentid{huang}{\idHuang} & 华为云 IoTDA 物模型、设备注册与属性上报。\\
+钟宏博 & \studentid{zhong}{\idZhong} & Ascend 310 卷积、ARM NEON 统计与性能分析。\\
+张凯瑞 & \studentid{zhang}{\idZhang} & 历史数据整理、图表、报告与验收演示。\\\bottomrule
+\end{tabular}
+\section*{摘要}
+本系统用 DHT11 采集宿舍温湿度，由 Atlas 200 DK 保存记录并上报华为云 IoTDA。为了在云端查看当前环境、在本地解释短时波动，我们在同一块板上实现两种计算。ARM CPU 对整段历史求极值、均值和标准差，Ascend 310 NPU 对连续窗口求局部均值与残差。实测历史包含 12,083 条读数，覆盖 9.65 小时。100 万条循环扩展输入下，四线程 NEON 将全局统计耗时从 28.359 ms 降至 7.307 ms。NPU 同步执行一批 256 个窗口的中位耗时为 0.983 ms，24,576 个输出相对 CPU 参考的最大归一化绝对误差为 0.000547。
+\par\noindent{\bfseries 关键词}\quad 宿舍环境监测\quad 华为云 IoTDA\quad Ascend 310\quad 滑动卷积\quad ARM NEON
+\section{项目背景}
+宿舍里一次孤立的温湿度读数很难说明变化持续了多久。一条高湿记录可能是短时波动，也可能属于一段持续上升的趋势，同时，采样中断会造成曲线缺口。我们保留采样时刻和有效读数，在浏览器中分别提供云端属性快照和本地历史回看；对连续样本计算邻域特征，使读者能把单点偏差放回前后读数中判断。
+
+\clearpage
+\section{完成情况}
+\subsection{系统连接与数据流}
+\input{topology.tex}
+\subsection{原计划与实际交付}
+\noindent\small\begin{tabularx}{\linewidth}{@{}L{24mm}Y Y@{}}
+\toprule 任务 & 项目实现 & 完成依据或适用范围\\\midrule
+采样与留存 & DHT11 单总线读取、SQLite 记录与 CSV 导出。 & 板端历史日志按时间去重后有 12,083 条。\\
+云端查看 & 设备注册、属性建模、加密上报与重连补传队列。 & IoTDA 已显示设备在线及温湿度快照；保存了 MQTT 发布确认。\\
+历史统计 & 在四种规模下对照标量、NEON 和线程数。 & 同一输入以四种模式执行，每种计时五轮。\\
+板端加速 & 用 ATC 编译单窗口与批窗口模型，在 Ascend 310 执行。 & 板上推理输出、30 轮计时与设备侧算子轨迹已留存。\\\bottomrule
+\end{tabularx}\normalsize
+\subsection{计划与实测的差异}
+长时采集记录来自局域网阶段，相邻读数的典型间隔为 2 s。接入华为云后，板端按 12 s 周期采样，以适应单设备的上报频率。期中计划中的连续运行在历史阶段有据可查，云端阶段已有属性快照和发布确认。断网期间的逐条对账与多日云端到达率仍缺少观测数据。
+
+\clearpage
+\section{技术难点}
+\noindent\textbf{读出一整帧。} DHT11 以高电平脉宽区别二进制位。Linux 用户态读取 GPIO 时可能错过边沿，少一位会使后续字节错位。我们先定位传感器应答，再判断 40 个数据位是否读全，校验字节通过才接受该帧。
+
+\noindent\textbf{把采样时间保留到云端。} 断网时如果让采样程序等待网络，历史记录会出现空洞。上报程序若在发布后、确认前退出，还会留下“已发送但未确认”的记录。板端分别保存采样时间与确认时间，以便重试和追溯。
+
+\noindent\textbf{为两种计算选取不同的数据组织。} 全局均值和方差要遍历整段历史；短时偏差则只依赖邻域。将两者分别映射到 CPU 的连续数组和 NPU 的定长窗口，有助于比较线程启动成本、批量吞吐和数据布局转换的影响。
+\section{解决方案}
+\subsection{板端采集与云端确认}
+传感器接在 Atlas 40Pin 的第 1、6、7 针，分别为电源、地和数据线。数据线对应 GPIO0，即 Linux 的 gpio504。C 读取器将数据线拉低约 20 ms 后切为输入，按高电平是否超过 45\,\(\mu\mathrm{s}\) 判定位值，并核对校验和。采集服务给有效记录打上 UTC 时间，先提交到 SQLite，再追加写入 CSV。进程重启时从数据库重建 CSV。
+
+独立上传线程按记录编号读取最早的待发样本，将采样时间写入 \texttt{event\_time}。它以 MQTT QoS 1 经 TLS 端口 8883 发布，两项属性随同一条消息发送。收到 \texttt{PUBACK} 后才写确认时间，断连后退避重连。确认前断开可能引发重复上报，采样时间可用于后续对账。
+\begin{center}
+\begin{minipage}[c]{0.425\linewidth}\centering
+\includegraphics[width=\linewidth]{images/iotda-device.jpg}\par\vspace{2mm}
+\includegraphics[width=\linewidth]{images/iotda-readings.jpg}\end{minipage}\hfill
+\begin{minipage}[c]{0.55\linewidth}\centering
+\includegraphics[width=\linewidth]{images/iotda-model.jpg}\end{minipage}
+\captionof{figure}{IoTDA 控制台。左侧为设备在线状态与读数快照，右侧为物模型}
+\end{center}
+设备节点 \texttt{atlas200dk-a1} 在华北-北京四的 IoTDA 实例注册。服务 \texttt{DormEnvironment} 定义温度和相对湿度两项属性。留存的同次快照为 26.7\,\degreeC{} 和 36\,\%RH。
+
+\clearpage
+\subsection{将局部趋势写成 Ascend 310 卷积}
+每个窗口取 32 条连续读数。温度按 \((T-27)/2\)、湿度按 \((H-25)/10\) 归一化。对任一通道的归一化读数 \(x_t\)，模型输出五点均值 \(s_t\) 和九点中心残差 \(r_t\)：
+\[
+s_t=\tfrac15\sum_{j=-2}^{2}x_{t+j},\qquad
+r_t=x_t-\tfrac19\sum_{j=-4}^{4}x_{t+j}.
+\]
+把五个相等的权重放在 \(1\times9\) 卷积核中央即可求 \(s_t\)。另一组权重的中心为 \(8/9\)，其余八项为 \(-1/9\)，可在同一次卷积中求 \(r_t\)。模型对温度和湿度各输出两条序列，卷积只保留邻域完整的 24 个中心点。还原到原单位后，湿度残差的单位为百分点。
+
+板端 CANN 5.0.5.alpha001 的 ATC 将固定权重的 ONNX 图编译为适配 Ascend 310 的 OM 模型。AscendCL 加载一次模型并分配缓冲区，后续各批复用。输入形状为 \(B\times2\times1\times32\)，输出为 \(B\times4\times1\times24\)。单窗口模型可由板端脚本读取最近一段连续的 CSV；批量模型以 256 个窗口为一批，供历史分析调用。
+\begin{center}\includegraphics[width=\linewidth]{images/feature-example.pdf}
+\captionof{figure}{实测窗口中湿度、五点均值与九点中心残差的变化}\end{center}
+距窗口起点 10 s 处，原始湿度为 56\,\%RH，五点均值为 49.39\,\%RH，原始读数高于九点均值 9.44 个百分点。到 13 s，读数降至 42\,\%RH，残差降到约 \(-2.00\) 个百分点。该窗口能定位短时变化的方向和幅度；判断波动来自人员活动、通风还是传感器扰动，还需现场记录。
+
