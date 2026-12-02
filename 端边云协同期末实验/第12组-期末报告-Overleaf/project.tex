@@ -12,9 +12,9 @@
 \noindent\begin{tabular}{@{}L{23mm}L{38mm}L{93mm}@{}}
 \toprule 姓名 & 学号 & 主要分工\\\midrule
 许盛凯 & 2024141460445 & 系统集成、Atlas 板端部署与 DHT11 接线联调。\\
-黄李民坤 & \studentid{huang}{\idHuang} & 华为云 IoTDA 物模型、设备注册与属性上报。\\
-钟宏博 & \studentid{zhong}{\idZhong} & Ascend 310 卷积、ARM NEON 统计与性能分析。\\
-张凯瑞 & \studentid{zhang}{\idZhang} & 历史数据整理、图表、报告与验收演示。\\\bottomrule
+黄李民坤 & 2024141460590 & 华为云 IoTDA 物模型、设备注册与属性上报。\\
+钟宏博 & 2024141460023 & Ascend 310 卷积、ARM NEON 统计与性能分析。\\
+张凯瑞 & 2024141460068 & 历史数据整理、图表、报告与验收演示。\\\bottomrule
 \end{tabular}
 \section*{摘要}
 本系统用 DHT11 采集宿舍温湿度，由 Atlas 200 DK 保存记录并上报华为云 IoTDA。为了在云端查看当前环境、在本地解释短时波动，我们在同一块板上实现两种计算。ARM CPU 对整段历史求极值、均值和标准差，Ascend 310 NPU 对连续窗口求局部均值与残差。实测历史包含 12,083 条读数，覆盖 9.65 小时。100 万条循环扩展输入下，四线程 NEON 将全局统计耗时从 28.359 ms 降至 7.307 ms。NPU 同步执行一批 256 个窗口的中位耗时为 0.983 ms，24,576 个输出相对 CPU 参考的最大归一化绝对误差为 0.000547。
