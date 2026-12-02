@@ -21,7 +21,7 @@ readme='''# 第12至14周实验交付
 - 第13周：算子工程化开发及整网调用，LeakyReluCustom封装、ACLNN验证和PyTorch网络替换均通过。
 - 第14周：矩阵运算性能探究，四种配置全矩阵验证通过，5次预热后统计15次msprof测量。
 
-第14周保留共享输入、golden及四份真实矩阵输出，因而完整材料体积较大。单独阅读时直接打开各目录的PDF报告即可。
+第14周保留共享输入、golden及一份原始矩阵输出。四种配置的原始输出经校验完全相同，可用该周包内的脚本还原四份。单独阅读时直接打开各目录的PDF报告即可。
 '''
 manifest='\n'.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+n for n,p in sorted(files.items()))+'\n'
 out=OUT/(name+'.zip')
